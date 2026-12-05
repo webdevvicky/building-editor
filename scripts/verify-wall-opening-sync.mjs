@@ -107,6 +107,7 @@ async function main() {
   let addOpening = find(cs, 'POST', /\/openings$/)[0]
   ok('ADD_OPENING sends count 1', addOpening?.body?.count === 1, JSON.stringify(addOpening?.body))
   ok('a window with no sill set sends no sill (absent ≠ 0)', addOpening && !('heightFromFloorMm' in addOpening.body))
+  ok('a window has no door swing (null)', addOpening?.body?.swing === null, JSON.stringify(addOpening?.body))
   const opening = s().walls[shared].openings[0]
 
   // ── XR-17 / XR-07: opening resize, move, sill; type change ────────────────────
@@ -126,6 +127,7 @@ async function main() {
   ok('a type change re-sends the ADD (the ERP\'s type path) on the same opening',
     retype.length === 1 && retype[0].body.sourceEditorId === opening.ifcGlobalId && retype[0].body.openingType === 'DOOR', JSON.stringify(retype[0]?.body))
   ok('… a door\'s sill is the floor (0)', retype[0]?.body?.heightFromFloorMm === 0)
+  ok('… and names its swing (orient 0 = hinge at the start, leaf right of the wall direction)', retype[0]?.body?.swing === 'HINGE_START_RIGHT', JSON.stringify(retype[0]?.body))
   ok('… nothing deleted', find(cs, 'DELETE', /openings/).length === 0)
 
   for (const [subtype, usage] of [['MAIN_DOOR', 'MAIN_ENTRANCE'], ['INTERNAL_DOOR', 'INTERNAL'], ['UNCLASSIFIED', 'UNCLASSIFIED']]) {
@@ -134,6 +136,14 @@ async function main() {
     const usagePatch = find(cs, 'PATCH', /^\/geometry\/openings\//)
     ok(`subtype-only ${subtype} change PATCHes usage`, usagePatch.length === 1 && usagePatch[0].body.usage === usage)
     ok('usage change keeps opening identity', find(cs, 'POST', /\/openings$/).length === 0 && find(cs, 'DELETE', /openings/).length === 0)
+  }
+  header('D-579 — flipping a door\'s hinge or swing PATCHes its swing')
+  for (const [orient, swing] of [[1, 'HINGE_START_LEFT'], [2, 'HINGE_END_RIGHT'], [3, 'HINGE_END_LEFT'], [0, 'HINGE_START_RIGHT']]) {
+    s().setOpeningOrient(shared, opening.id, orient)
+    cs = await sync()
+    const swingPatch = find(cs, 'PATCH', /^\/geometry\/openings\//)
+    ok(`orient ${orient} PATCHes swing ${swing}`, swingPatch.length === 1 && swingPatch[0].body.swing === swing, JSON.stringify(swingPatch[0]?.body))
+    ok('… keeping the opening', find(cs, 'POST', /\/openings$/).length === 0 && find(cs, 'DELETE', /openings/).length === 0)
   }
   if (process.env.ERP_OPENING_FIXTURE) writeFileSync(process.env.ERP_OPENING_FIXTURE, JSON.stringify(openingBodies, null, 2) + '\n')
 

@@ -27,7 +27,7 @@ const graphState = {
   walls: [
     { sourceEditorId: 'wAB', heightMm: 3048, thicknessMm: 228.6, wallMaterial: 'RED_BRICK_9_INCH',
       n1NodeSourceEditorId: 'nA', n2NodeSourceEditorId: 'nB',
-      openings: [{ sourceEditorId: 'opD', openingType: 'DOOR', widthMm: 914.4, heightMm: 2133.6, offsetFromStartMm: 508 }],
+      openings: [{ sourceEditorId: 'opD', openingType: 'DOOR', swing: 'HINGE_END_LEFT', widthMm: 914.4, heightMm: 2133.6, offsetFromStartMm: 508 }],
       roomSourceEditorIds: ['roomX'] },
     { sourceEditorId: 'wBC', heightMm: 3048, thicknessMm: 228.6, wallMaterial: 'AAC_BLOCK_200MM',
       n1NodeSourceEditorId: 'nB', n2NodeSourceEditorId: 'nC',
@@ -65,6 +65,8 @@ const graphState = {
   assert.strictEqual(op.type, 'door')
   assert.strictEqual(op.width, 36)
   assert.strictEqual(op.offset, 20)
+  // D-579: the ERP's swing becomes the door's orient again (HINGE_END_LEFT = 3)
+  assert.strictEqual(op.orient, 3)
   // room: walls + closed node loop
   assert.strictEqual(payload.rooms.roomX.wallIds.length, 4)
   assert.strictEqual(payload.rooms.roomX.nodeOrder.length, 4)

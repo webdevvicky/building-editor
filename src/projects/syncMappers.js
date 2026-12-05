@@ -1,4 +1,5 @@
 import { OPENING_SUBTYPE } from '../constants/joinery.js'
+import { swingOfOrient } from '../constants/doorOrient.js'
 
 // syncMappers.js — pure editor → ERP translation.
 //
@@ -88,4 +89,13 @@ export function openingUsage(type, subtype) {
   if (subtype === OPENING_SUBTYPE.MAIN_DOOR) return 'MAIN_ENTRANCE'
   if (subtype === OPENING_SUBTYPE.INTERNAL_DOOR) return 'INTERNAL'
   return 'UNCLASSIFIED'
+}
+
+/** @typedef {'HINGE_START_LEFT' | 'HINGE_START_RIGHT' | 'HINGE_END_LEFT' | 'HINGE_END_RIGHT'} DoorSwing */
+/** How a door opens, named for the ERP (`DoorSwing`, erp-saas D-579) from its `orient` through the one table
+ * (`constants/doorOrient.js`); null for a window — the ERP holds a swing for door forms only.
+ * @returns {DoorSwing | null}
+ */
+export function doorSwing(type, orient) {
+  return type === 'door' ? swingOfOrient(orient) : null
 }

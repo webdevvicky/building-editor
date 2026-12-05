@@ -1,4 +1,5 @@
 import { OPENING_SUBTYPE, SUBTYPE_SOURCE } from '../constants/joinery.js'
+import { orientOfSwing } from '../constants/doorOrient.js'
 
 // projectionReconstruct.js — ERP projection → editor canvas state (pure).
 //
@@ -77,7 +78,8 @@ function mapOpenings(erpOpenings) {
           : o.usage === 'INTERNAL' ? OPENING_SUBTYPE.INTERNAL_DOOR : OPENING_SUBTYPE.UNCLASSIFIED)
         : (o.openingType === 'VENTILATOR' ? OPENING_SUBTYPE.VENTILATOR : OPENING_SUBTYPE.WINDOW),
       subtypeSource: SUBTYPE_SOURCE.EXPLICIT,
-      orient: 0,
+      // How a door opens, from the ERP's swing (D-579); a window, or a door the ERP holds no swing for, is 0.
+      orient: type === 'door' ? orientOfSwing(o.swing) : 0,
       // A window's sill as the ERP holds it; a door stands on the floor.
       sillHeight: type === 'window' && o.heightFromFloorMm != null ? mmToIn(o.heightFromFloorMm) : null,
     }

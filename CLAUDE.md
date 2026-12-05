@@ -193,6 +193,7 @@ for coordinates, heights, thicknesses and lengths; feet only for floor height an
 
 ### Locked rules
 - **Opening usage (ERP D-357):** syncMappers.openingUsage maps the authored MAIN_DOOR / INTERNAL_DOOR subtype to MAIN_ENTRANCE / INTERNAL, with UNCLASSIFIED for a door needing review and NOT_APPLICABLE for other forms. Both ADD and PATCH carry usage; it participates in the shape signature so a subtype-only change is an UPDATE. Load from ERP restores subtype/source from usage, including an explicit UNCLASSIFIED door that loadProject must not reclassify from size. verify-wall-opening-sync exports ERP_OPENING_FIXTURE through the real dispatcher; verify-erp-roundtrip covers usage recovery.
+- **Door swing (ERP D-579):** what a door's `orient` 0–3 means is ONE table, `constants/doorOrient.js` (`DOOR_ORIENTS`): hinge at the opening's start/end × leaf right/left of the wall's n1→n2 on the plan. The canvas draws the leaf and arc from it (`doorLeafScreen`, both the placed door and the draft); `syncMappers.doorSwing` names it for the ERP (`HINGE_START_RIGHT` = orient 0 …; a window sends `swing: null`); ADD and PATCH carry it and it is in the opening's shape signature, so a flip is an `UPDATE_OPENING`; Load from ERP restores the orient (`orientOfSwing`; no swing = 0). The panels' arrows/tips ("opens left") name the screen-space side, not the plan side the drawing shows. `verify-door-swing` proves the names against the drawn leaf; `verify-wall-opening-sync` (emit, ERP fixture), `verify-erp-roundtrip` and `verify-projection-reconstruct` the round trip.
 - The **editor owns topology**; the **ERP owns business state** (room name after creation, status, finishes, costs).
   Geometry mutations are editor-session-bound (`/geometry/*` behind `EditorSessionGuard`).
 - **Default floor uses the CONSTANT `sourceEditorId` `'F1'`** (`DEFAULT_FLOOR_ID`) for every building, so floor
@@ -255,7 +256,7 @@ for coordinates, heights, thicknesses and lengths; feet only for floor height an
   `-wall-opening-sync` (store actions → ops: free wall, opening edit, split, join, undo-of-split, floor edit) ·
   `-structural-element-sync` (sizes, grades and IS-2502 bars on the wire; whole-state re-send; one ADD/UPDATE body) ·
   `-derived-members` (derived member identity across move / split / join / delete / reopen, no double counting) ·
-  `-erp-connection`.
+  `-door-swing` (orient ↔ ERP swing, the drawn leaf on the named side) · `-erp-connection`.
 
 Architecture docs for the integration live in erp-saas: `erp-saas:packages/backend/src/modules/building-structure/docs/editor-erp-integration.md`
 and `erp-saas:packages/backend/src/modules/building-structure/docs/editor-erp-phase0-decisions.md`. Cross-repo defects are canonical in

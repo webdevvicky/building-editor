@@ -26,6 +26,7 @@ import { suggestFireDevicesForRoom }      from '../mep/fire/suggestions.js'
 import { suggestElvDevicesForRoom }       from '../mep/elv/suggestions.js'
 import { toast } from './ui/Toast'
 import { formatLength } from '../lib/units.js'
+import { doorLeafScreen } from '../constants/doorOrient.js'
 import FeetInchesInput from './ui/FeetInchesInput.jsx'
 import PlumbingOverlay from './canvas/PlumbingOverlay.jsx'
 import ElectricalOverlay from './canvas/ElectricalOverlay.jsx'
@@ -1775,18 +1776,8 @@ export default function Canvas() {
                 const gEnd   = Math.min(gStart + op.width * PX_PER_INCH, totalPx)
                 const doorW  = gEnd - gStart
                 if (doorW <= 0) return null
-                const orient       = op.orient ?? 0
-                const hingeAtStart = orient === 0 || orient === 1
-                const openLeft     = orient === 0 || orient === 2
-                const hx = ax + (hingeAtStart ? gStart : gEnd) * ux
-                const hy = ay + (hingeAtStart ? gStart : gEnd) * uy
-                const nx = openLeft ? -uy : uy
-                const ny = openLeft ?  ux : -ux
-                const dx = hx + doorW * nx
-                const dy = hy + doorW * ny
-                const ax2 = ax + (hingeAtStart ? gEnd : gStart) * ux
-                const ay2 = ay + (hingeAtStart ? gEnd : gStart) * uy
-                const sweep = (orient === 0 || orient === 3) ? 1 : 0
+                const { hx, hy, dx, dy, jx: ax2, jy: ay2, sweep } =
+                  doorLeafScreen({ ax, ay, ux, uy, gStart, gEnd, orient: op.orient })
                 return (
                   <g key={op.id} style={{ pointerEvents: 'none' }}>
                     <line x1={hx} y1={hy} x2={dx} y2={dy}
@@ -2268,17 +2259,8 @@ export default function Canvas() {
             )
           }
 
-          const hingeAtStart = dOrient === 0 || dOrient === 1
-          const openLeft     = dOrient === 0 || dOrient === 2
-          const hx = ax + (hingeAtStart ? gStart : gEnd) * ux
-          const hy = ay + (hingeAtStart ? gStart : gEnd) * uy
-          const nx = openLeft ? -uy : uy
-          const ny = openLeft ?  ux : -ux
-          const dx = hx + doorW * nx
-          const dy = hy + doorW * ny
-          const ax2   = ax + (hingeAtStart ? gEnd : gStart) * ux
-          const ay2   = ay + (hingeAtStart ? gEnd : gStart) * uy
-          const sweep = (dOrient === 0 || dOrient === 3) ? 1 : 0
+          const { hx, hy, dx, dy, jx: ax2, jy: ay2, sweep } =
+            doorLeafScreen({ ax, ay, ux, uy, gStart, gEnd, orient: dOrient })
           return (
             <g style={{ pointerEvents: 'none' }}>
               <line x1={startPt.x} y1={startPt.y} x2={endPt.x} y2={endPt.y}

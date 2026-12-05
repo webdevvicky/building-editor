@@ -461,6 +461,7 @@ export async function fireLiveOp(opType, payload, conn) {
         ...(payload.ifcGlobalId ? { sourceEditorId: payload.ifcGlobalId } : {}),
         openingType: payload.type ?? 'WINDOW',
         usage: payload.usage,
+        ...(payload.swing !== undefined ? { swing: payload.swing } : {}),
         widthMm: inToMm(payload.width ?? 36),
         heightMm: inToMm(payload.height ?? 48),
         ...(payload.offset !== undefined ? { offsetFromStartMm: inToMm(payload.offset) } : {}),
@@ -481,6 +482,7 @@ export async function fireLiveOp(opType, payload, conn) {
       if (payload.offset !== undefined) body.offsetFromStartMm = inToMm(payload.offset)
       if (payload.heightFromFloor !== undefined) body.heightFromFloorMm = inToMm(payload.heightFromFloor)
       if (payload.usage !== undefined) body.usage = payload.usage
+      if (payload.swing !== undefined) body.swing = payload.swing
       if (payload.count !== undefined) body.count = payload.count
       res = await _request('PATCH', `/geometry/openings/${openingErpId}`, body, c)
       break
