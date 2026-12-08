@@ -14,8 +14,9 @@ Building Editor: it writes a canonical Building Document and a live geometry pro
 
 - **Stack:** Vite 8 + React 19 + Zustand 5, plain JavaScript (JSDoc, no TypeScript); jsPDF + jspdf-autotable,
   SheetJS (`xlsx`), pdfjs-dist (underlay import), lucide-react. Static files only: `npm run build` → `dist/`, served
-  by nginx at `https://editor.jrmconstruction.org` (CloudPanel Static HTML site on the company VPS; erp-saas D-212),
-  deployed by the GitHub workflow "Deploy editor" (automatic on code pushes; see Deploy below). IndexedDB-first persistence; no backend of its own.
+  by nginx in two CloudPanel Static HTML sites on the company VPS: staging `https://staging.editor.jrmconstruction.org`
+  and live `https://editor.jrmconstruction.org` (erp-saas D-212, D-591), deployed by the GitHub workflow "Deploy editor"
+  (a push goes to staging; live is a manual promote; see Deploy below). IndexedDB-first persistence; no backend of its own.
 - **Structure:** `src/main.jsx` → `src/App.jsx` (every panel mounted flat, self-gating) → `components/Canvas.jsx`.
   One flat store `src/store.js` (2,526 lines) + two slice factories (`structuralSlice.js`, `mepSlice.js`).
   Pure domain in `topology/ snap/ quantities/ mep/ bbs/ specs/ boq/ iso/`; ERP sync + local persistence in
@@ -329,13 +330,19 @@ npm run lint      # eslint flat config
 npm run preview   # serve the last build locally (vite preview)
 ```
 
-**Deploy:** automatic on every push to `main` that changes the editor (`src/`, `public/`, `index.html`,
-`vite.config.js`, `package*.json`, `scripts/`), or GitHub → Actions → "Deploy editor" → Run workflow
-(`.github/workflows/deploy-editor.yml`; erp-saas D-212, D-213). It runs every verify harness (only
-`verify-legacy-shim`, the KD-31 date reminder, never blocks), builds, and asks the server's `jrm-editor-receive` (the
-only program the deploy key may run; erp-saas `deploy/editor/`) to store `dist/` as `releases/<sha>` and switch the
-`current` link in one step; the 5 newest releases stay. Rollback: run it with `rollback_to` = an earlier full SHA. CloudPanel's Root Directory for the site is
-`editor.jrmconstruction.org/current`. The editor holds no secrets, so living in `htdocs` is correct for it.
+**Deploy (erp-saas D-212, D-213, D-591):** a push to `main` that changes the editor (`src/`, `public/`, `index.html`,
+`vite.config.js`, `package*.json`, `scripts/`) deploys to the STAGING site only (`staging.editor.jrmconstruction.org`; GitHub
+environment `editor-staging`). **Promote to live:** GitHub → Actions → "Deploy editor" → Run workflow with `target` = `live`
+and `sha` = the full SHA of a commit that already ran on staging (environment `editor`); live gets the same files staging
+built (the artifact `editor-dist-<sha>`, kept 30 days), or the commit is built again when that artifact is gone. The workflow
+(`.github/workflows/deploy-editor.yml`) runs every verify harness on a build (only `verify-legacy-shim`, the KD-31 date
+reminder, never blocks), then asks the site's `jrm-editor-receive` (the only program that site's deploy key may run;
+erp-saas `deploy/editor/`) to store `dist/` as `releases/<sha>` and switch the `current` link in one step; the 5 newest
+releases stay. **Rollback:** run it with `rollback_to` = an earlier full SHA and the `target`. Repository variables
+`EDITOR_HOST_STAGING`, `DEPLOY_USER_STAGING`, `EDITOR_HOST`, `DEPLOY_USER`; secrets `EDITOR_SSH_HOST`,
+`EDITOR_SSH_KNOWN_HOSTS`, `EDITOR_SSH_KEY_STAGING`, `EDITOR_SSH_KEY`. CloudPanel's Root Directory for each site is
+`<domain>/current`. The editor holds no secrets, so living in `htdocs` is correct for it. Each ERP server hands the editor
+its own `erpUrl` with the session, so staging's editor works against staging's API and live's against live's.
 
 ERP-connected launch: the ERP mints `POST /api/v1/auth/editor-session` and opens the editor with
 `#erpLaunch?buildingId&token&erpUrl&refreshToken&expiresAt` (stripped on boot). In DEV, `window.useStore` is exposed.

@@ -3,7 +3,7 @@
 A browser app (Vite + React 19 + Zustand, plain JavaScript) for drawing Indian residential buildings (walls, rooms,
 structure, MEP). It produces a live editor-side BOQ and an IS 2502 bar-bending schedule. Launched from the JRM ERP,
 it is the upstream Building Editor: it writes the canonical Building Document and a live geometry projection to the
-ERP. Deployed to Cloudflare Workers; no backend of its own.
+ERP. Static files on the company server (a staging site and a live site); no backend of its own.
 
 Start here:
 
@@ -19,3 +19,8 @@ Start here:
 npm install
 npm run dev
 ```
+
+Deploy: a push to `main` goes to the staging editor (`staging.editor.jrmconstruction.org`); live
+(`editor.jrmconstruction.org`) is promoted by hand: Actions → "Deploy editor" → Run workflow, `target` = `live`,
+`sha` = a commit that already ran on staging. Rollback: `rollback_to` = an earlier SHA. Details: [`CLAUDE.md`](CLAUDE.md)
+(Deploy) and `erp-saas` README §14.

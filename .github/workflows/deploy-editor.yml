@@ -1,17 +1,24 @@
 name: Deploy editor
 
-# Owner decisions (2026-10-21, erp-saas D-212, D-213): the editor is static files served by nginx on the company's
-# Hostinger VPS (CloudPanel "Static HTML" site editor.jrmconstruction.org). It deploys automatically on every push to
-# main that changes the editor, and by "Run workflow" for a rollback. It runs the verify harnesses, builds dist/,
-# then asks the server's receiver (jrm-editor-receive, the only thing the deploy key may run; no shell) to store it
-# as releases/<sha> and switch the site's `current` link to it in one step. The last 5 releases stay on the server.
-# Rollback: run it with "rollback_to" = an earlier release's full commit SHA (no build; the link switches back).
+# Owner decisions (2026-10-21, erp-saas D-212, D-213; 2026-12-08, D-591): the editor is static files served by nginx on the
+# company's Hostinger VPS, in two CloudPanel "Static HTML" sites, like the ERP's staging and live:
+#   staging  staging.editor.jrmconstruction.org   every push to main that changes the editor deploys HERE and only here
+#   live     editor.jrmconstruction.org           only by "Run workflow" with target = live and the commit's full SHA
+# It runs the verify harnesses, builds dist/, keeps the build as the artifact `editor-dist-<sha>`, then asks the server's
+# receiver (jrm-editor-receive, the only thing the deploy key may run; no shell) to store it as releases/<sha> and switch
+# the site's `current` link to it in one step. The last 5 releases stay on the server.
+# Promote: target = live + sha = a commit that already ran on staging. Live gets the SAME files staging ran (the artifact
+# of that commit's staging run, kept 30 days); if that run is gone, the commit is checked out and built again.
+# Rollback: "rollback_to" = an earlier release's full commit SHA on the chosen target (no build; the link switches back).
 #
+# GitHub environments (Settings → Environments, boq repository): `editor-staging` (push and staging runs) and `editor`
+# (live runs; add required reviewers there if a second pair of eyes is wanted).
 # Repository variables (Settings → Secrets and variables → Actions → Variables):
-#   EDITOR_HOST = editor.jrmconstruction.org
-#   DEPLOY_USER = jrmconstruction-editor          (the CloudPanel site user)
-# (the site folder is fixed on the server, in authorized_keys; CloudPanel's Root Directory is <domain>/current)
-# Secrets: EDITOR_SSH_HOST, EDITOR_SSH_KEY, EDITOR_SSH_KNOWN_HOSTS.
+#   EDITOR_HOST_STAGING = staging.editor.jrmconstruction.org   DEPLOY_USER_STAGING = jrmconstruction-editor-staging
+#   EDITOR_HOST         = editor.jrmconstruction.org           DEPLOY_USER         = jrmconstruction-editor
+# (each site folder is fixed on the server, in authorized_keys; CloudPanel's Root Directory is <domain>/current)
+# Secrets: EDITOR_SSH_HOST and EDITOR_SSH_KNOWN_HOSTS (the one server, shared), EDITOR_SSH_KEY_STAGING and EDITOR_SSH_KEY
+# (one deploy key per site, so the staging key can never publish to live).
 on:
   push:
     branches: [main]
@@ -26,8 +33,17 @@ on:
       - '.github/workflows/deploy-editor.yml'
   workflow_dispatch:
     inputs:
+      target:
+        description: "Which editor site: staging, or live (live needs sha: a commit that already ran on staging)"
+        type: choice
+        options: [staging, live]
+        default: staging
+      sha:
+        description: "The commit to deploy (its full 40-character SHA). Required for live; empty on staging = this branch's head"
+        type: string
+        default: ""
       rollback_to:
-        description: "Switch back to an earlier release (its commit SHA) instead of building; empty = build this branch"
+        description: "Switch the chosen site back to an earlier release (its commit SHA) instead of building; empty = deploy"
         type: string
         default: ""
 
@@ -38,43 +54,80 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 env:
-  EDITOR_HOST: ${{ vars.EDITOR_HOST }}
-  DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+  TARGET: ${{ inputs.target || 'staging' }}
+  EDITOR_HOST: ${{ inputs.target == 'live' && vars.EDITOR_HOST || vars.EDITOR_HOST_STAGING }}
+  DEPLOY_USER: ${{ inputs.target == 'live' && vars.DEPLOY_USER || vars.DEPLOY_USER_STAGING }}
   ROLLBACK_TO: ${{ inputs.rollback_to }}
+  SHA_INPUT: ${{ inputs.sha }}
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: editor
+    environment: ${{ inputs.target == 'live' && 'editor' || 'editor-staging' }}
     steps:
       - name: Settings
         id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          for v in EDITOR_HOST DEPLOY_USER; do
-            [ -n "${!v}" ] || { echo "Set the $v repository variable." >&2; exit 1; }
-          done
-          if [ -n "$ROLLBACK_TO" ]; then
-            # The value reaches a remote shell: accept only a commit SHA.
-            [[ "$ROLLBACK_TO" =~ ^[0-9a-f]{40}$ ]] || { echo "rollback_to must be a full 40-character commit SHA." >&2; exit 1; }
-            echo "sha=$ROLLBACK_TO" >> "$GITHUB_OUTPUT"
+          if [ "$TARGET" = live ]; then
+            for v in EDITOR_HOST DEPLOY_USER; do
+              [ -n "${!v}" ] || { echo "Set the $v repository variable (live site)." >&2; exit 1; }
+            done
           else
-            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            [ -n "$EDITOR_HOST" ] || { echo "Set the EDITOR_HOST_STAGING repository variable." >&2; exit 1; }
+            [ -n "$DEPLOY_USER" ] || { echo "Set the DEPLOY_USER_STAGING repository variable." >&2; exit 1; }
           fi
+          # Values that reach a remote shell or a ref: accept only a full commit SHA.
+          for pair in "rollback_to:$ROLLBACK_TO" "sha:$SHA_INPUT"; do
+            [ -z "${pair#*:}" ] || [[ "${pair#*:}" =~ ^[0-9a-f]{40}$ ]] || { echo "${pair%%:*} must be a full 40-character commit SHA." >&2; exit 1; }
+          done
+          mode=build
+          if [ -n "$ROLLBACK_TO" ]; then
+            mode=rollback
+            sha="$ROLLBACK_TO"
+          elif [ -n "$SHA_INPUT" ]; then
+            sha="$SHA_INPUT"
+          elif [ "$TARGET" = live ]; then
+            echo "A live deploy needs sha: the commit that already ran on staging." >&2; exit 1
+          else
+            sha="$GITHUB_SHA"
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # Promote: reuse the build staging ran, when that run and its artifact still exist.
+          build=true
+          if [ "$mode" = rollback ]; then
+            build=false
+          elif [ "$TARGET" = live ]; then
+            run="$(gh run list --workflow deploy-editor.yml --event push --commit "$sha" --status success --json databaseId --jq '.[0].databaseId // empty')"
+            if [ -n "$run" ] && gh run download "$run" --name "editor-dist-$sha" --dir dist; then
+              echo "Promoting the files staging built for $sha (run $run)."
+              build=false
+            else
+              echo "No staging build artifact for $sha (never ran on staging, or older than 30 days): building it again."
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v5
-        if: inputs.rollback_to == ''
+        if: steps.release.outputs.build == 'true'
+        with:
+          ref: ${{ steps.release.outputs.sha }}
       - uses: actions/setup-node@v5
-        if: inputs.rollback_to == ''
+        if: steps.release.outputs.build == 'true'
         with:
           node-version: 24
           cache: npm
       - name: Install
-        if: inputs.rollback_to == ''
+        if: steps.release.outputs.build == 'true'
         run: npm ci
       - name: Quality gate (verify harnesses)
-        if: inputs.rollback_to == ''
+        if: steps.release.outputs.build == 'true'
         run: |
           # verify-legacy-shim is a dated reminder (KD-31: the legacy accessors' removal date passed), not a test of
           # behaviour; it is reported here and never blocks. Every other harness must pass.
@@ -91,21 +144,30 @@ jobs:
           done
           [ -z "$failed" ] || { echo "Failing harnesses:$failed" >&2; exit 1; }
       - name: Build
-        if: inputs.rollback_to == ''
+        if: steps.release.outputs.build == 'true'
         run: npm run build
+      - name: Keep the build for a later promote
+        if: steps.release.outputs.build == 'true' && inputs.target != 'live'
+        uses: actions/upload-artifact@v5
+        with:
+          name: editor-dist-${{ steps.release.outputs.sha }}
+          path: dist
+          retention-days: 30
+          if-no-files-found: error
 
       - name: SSH key and known host
         env:
-          SSH_KEY: ${{ secrets.EDITOR_SSH_KEY }}
+          SSH_KEY: ${{ inputs.target == 'live' && secrets.EDITOR_SSH_KEY || secrets.EDITOR_SSH_KEY_STAGING }}
           KNOWN_HOSTS: ${{ secrets.EDITOR_SSH_KNOWN_HOSTS }}
         run: |
+          [ -n "$SSH_KEY" ] || { echo "The deploy key secret for the $TARGET site is not set (EDITOR_SSH_KEY_STAGING / EDITOR_SSH_KEY)." >&2; exit 1; }
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
       - name: Upload the release
-        if: inputs.rollback_to == ''
+        if: steps.release.outputs.mode == 'build'
         env:
           HOST: ${{ secrets.EDITOR_SSH_HOST }}
           SHA: ${{ steps.release.outputs.sha }}
@@ -125,4 +187,4 @@ jobs:
           echo "$html" | grep -q 'id="root"' || { echo "The page is not the editor." >&2; exit 1; }
           asset="$(echo "$html" | grep -oE '/assets/[^"]+\.js' | head -1)"
           curl -fsS -o /dev/null "https://${EDITOR_HOST}${asset}"
-          echo "Live: https://${EDITOR_HOST} (${asset})"
+          echo "${TARGET}: https://${EDITOR_HOST} (${asset})"
