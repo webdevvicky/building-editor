@@ -1,4 +1,5 @@
 import { validateEditorConfig } from '../specs/effectiveBbsSettings.js'
+import { hasStructuralChoices, withCompanyDesigns } from '../specs/companyBarDesigns.js'
 
 /** Fetch after canonical reopen; a network response never replaces saved design inputs. */
 export async function loadBbsSettings(store, conn, { initial = false } = {}) {
@@ -10,10 +11,18 @@ export async function loadBbsSettings(store, conn, { initial = false } = {}) {
     })
     if (!response.ok) throw new Error(`Could not load company bar settings (${response.status}).`)
     const envelope = await response.json()
-    const latest = validateEditorConfig(envelope.data ?? envelope)
+    const latest = validateEditorConfig(envelope.data ?? envelope, { requireDesigns: true })
     const saved = store.getState().projectSettings.bbsSettings
     if (saved?.source === 'ERP') validateEditorConfig(saved)
-    if (initial) store.getState().setProjectSettings({ bbsSettings: latest })
+    if (initial) {
+      // A fresh drawing with no structural choice of its own starts from the company's standard bar designs (D-601);
+      // a drawing that already chose specs or defaults is never rewritten (only the BBS panel's explicit apply does).
+      const projectSettings = store.getState().projectSettings
+      store.getState().setProjectSettings({
+        bbsSettings: latest,
+        ...(hasStructuralChoices(projectSettings) ? {} : withCompanyDesigns(projectSettings, latest.barDesigns)),
+      })
+    }
     // A reopened drawing with no saved ERP snapshot adopts only by explicit review; until
     // then no bar calculation (so no sync start) may run.
     const adopting = !initial && saved?.source !== 'ERP'

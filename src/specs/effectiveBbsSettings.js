@@ -1,5 +1,7 @@
 // One authority for inherited bar settings. The saved snapshot, not the latest
 // network response, is the input to every calculation of an existing drawing.
+import { validateBarDesigns } from './companyBarDesigns.js'
+
 export const OFFLINE_BBS_SETTINGS = Object.freeze({
   coverColumnMm: 25, coverFootingMm: 40, coverSlabMm: 20, coverBeamMm: 25,
   stockBarLengthM: 12, lapLengthFactor: 50, steelWastagePct: 3, concreteWastagePct: 2,
@@ -70,7 +72,12 @@ export function cuttingParamsForSpec(params, spec) {
   }
 }
 
-export function validateEditorConfig(config) {
+/**
+ * Validate the ERP's editor-config (or the snapshot of it a drawing saved). The ERP always sends the company's standard
+ * bar designs (D-601) and a network response without them is refused (`requireDesigns`); a snapshot saved before the
+ * ERP sent designs records none (`barDesigns: null`: no company design was applied to that drawing).
+ */
+export function validateEditorConfig(config, { requireDesigns = false } = {}) {
   if (!config || typeof config.settingsVersion !== 'string' || !config.settingsVersion.trim()) throw new Error('Invalid company bar settings version')
   const bounds = { coverColumnMm: [10, 100], coverFootingMm: [10, 100], coverSlabMm: [10, 100], coverBeamMm: [10, 100],
     stockBarLengthM: [6, 12], lapLengthFactor: [20, 100], steelWastagePct: [0, 20], concreteWastagePct: [0, 20] }
@@ -79,5 +86,7 @@ export function validateEditorConfig(config) {
     if (!Number.isFinite(value) || value < min || value > max) throw new Error(`Invalid company bar setting: ${key}`)
   }
   if (![6, 9, 12].includes(config.settings.stockBarLengthM)) throw new Error('Invalid stock bar length')
-  return { source: 'ERP', settingsVersion: config.settingsVersion, settings: { ...config.settings } }
+  if (requireDesigns && config.barDesigns === undefined) throw new Error('Missing company bar designs')
+  const barDesigns = config.barDesigns == null ? null : validateBarDesigns(config.barDesigns)
+  return { source: 'ERP', settingsVersion: config.settingsVersion, settings: { ...config.settings }, barDesigns }
 }

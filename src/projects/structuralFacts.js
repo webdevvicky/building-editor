@@ -2,7 +2,8 @@
 // erp-saas D-271), as ONE pure function of the element and the project state:
 //
 //   structuralFacts(erpKind, el, state) → { section…, heightMm?, areaSqft?, thicknessMm?,
-//                                           concreteGrade?, steelGrade, bars }
+//                                           concreteGrade?, steelGrade, bars,
+//                                           reinforcementSpec, standardBarDesign }
 //
 // - the section as REAL sizes (a column's type id is resolved here — the ERP cannot
 //   read editor type ids): `sectionShape` RECT | CIRCLE, width/depth or diameter, mm;
@@ -11,7 +12,11 @@
 // - the grades: the element's concrete grade (else the project's for that kind) and
 //   the IS-2502 steel grade;
 // - the bars, ONLY from the IS-2502 engine (`computeRebarGroups`), never the legacy
-//   `computeBBSQuantities`; integer mm, every field the ERP stores.
+//   `computeBBSQuantities`; integer mm, every field the ERP stores;
+// - where those bars came from (erp-saas D-601): the spec id the element's own bars were
+//   worked out from, and whether that is a company standard bar design the drawing took by
+//   default (`specs/companyBarDesigns.isCompanyStandardDesign`). A footing's dowels follow
+//   the column's spec, so they never decide the footing's own provenance.
 //
 // It never works out concrete m³ or steel kg: the ERP does, from these facts. The live
 // element payload (`elementRegistry.toErpPayload`) spreads it; a canonical-document
@@ -26,19 +31,22 @@ import { getRoomGeometry } from '../topology/rooms.js'
 import { safeR2, safeRound } from '../lib/numbers.js'
 import { resolveBeamEndpoint, getDerivedWallBeams, tieBeamForWall } from '../topology/beams.js'
 import { DERIVATION_KIND, inlineFootingColumns } from '../topology/derivedMembers.js'
+import { REBAR_ROLE } from '../bbs/types.js'
+import { isCompanyStandardDesign } from '../specs/companyBarDesigns.js'
 
 // ── Bars: one IS-2502 run per project state, grouped by the element they belong to ──
 // The state object is immutable per store version, so a WeakMap keyed on it runs the
 // engine once however many elements (and change signatures) read it.
 const _barsByState = new WeakMap()
+const NO_BARS = Object.freeze({ bars: [], reinforcementSpec: null, standardBarDesign: false })
 function barsOf(state, elementId) {
   let byElement = _barsByState.get(state)
   if (!byElement) {
     byElement = new Map()
     for (const g of computeRebarGroups(state).groups) {
       if (!(g.count > 0) || !(g.totalWeightKg > 0)) continue
-      const bars = byElement.get(g.elementId) ?? []
-      bars.push({
+      const entry = byElement.get(g.elementId) ?? { bars: [], reinforcementSpec: null, standardBarDesign: false }
+      entry.bars.push({
         markId: g.markId,
         role: g.role,
         diaMm: g.diaMm,
@@ -49,11 +57,16 @@ function barsOf(state, elementId) {
         totalWeightKg: safeRound(g.totalWeightKg, 3),
         ...(g.meta?.bbsCategory ? { bbsCategory: g.meta.bbsCategory } : {}),
       })
-      byElement.set(g.elementId, bars)
+      if (g.role !== REBAR_ROLE.DOWEL && g.specId && !entry.standardBarDesign) {
+        const standard = isCompanyStandardDesign(state, g.specId, g.specSource)
+        if (standard || entry.reinforcementSpec === null) entry.reinforcementSpec = g.specId
+        entry.standardBarDesign = standard
+      }
+      byElement.set(g.elementId, entry)
     }
     _barsByState.set(state, byElement)
   }
-  return byElement.get(elementId) ?? []
+  return byElement.get(elementId) ?? NO_BARS
 }
 
 // A column's section on its base floor, as real sizes.
@@ -104,7 +117,7 @@ export function structuralFacts(erpKind, el, state) {
     ...kind.sizes(state, el),
     ...(concreteGrade ? { concreteGrade } : {}),
     steelGrade: getIs2502Params(state).defaultSteelGrade,
-    bars: barsOf(state, el.id),
+    ...barsOf(state, el.id),
   }
 }
 
@@ -199,6 +212,6 @@ export function derivedMemberFacts(member, state) {
     ...kind.sizes(state, member),
     ...(concreteGrade ? { concreteGrade } : {}),
     steelGrade: getIs2502Params(state).defaultSteelGrade,
-    bars: barsOf(state, member.id),
+    ...barsOf(state, member.id),
   }
 }

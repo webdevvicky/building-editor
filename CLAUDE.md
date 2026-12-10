@@ -87,6 +87,22 @@ Geometry (flat zustand store)  →  Topology (pure)  →  Quantities  →  boq/ 
   `scripts/verify-bbs-startup.mjs` covers both. Standalone mode explicitly labels built-in IS-code defaults.
   Wastage is captured with the snapshot; procurement wastage is applied by the ERP's same project/company reader.
   `verify-bbs-settings.mjs` covers the drawing action, calculations, snapshot/reopen, overrides, review/apply and failures.
+- **Company standard bar designs (erp-saas D-601):** the editor-config also carries `barDesigns` (one preset id per
+  element type and beam class, or null) under the same `settingsVersion`; `validateEditorConfig` refuses a response
+  without them and records `barDesigns: null` for a snapshot saved before them. `specs/companyBarDesigns.js` is the one
+  owner: on an `initial` load (`loadBbsSettings`) a drawing with no structural choice (`hasStructuralChoices`: no spec,
+  no default) copies the named presets into `reinforcementSpecs` marked `companyStandard: true` and names them in
+  `bbsDefaults` (`withCompanyDesigns`); a drawing with choices, every reopen and every local drawing are never rewritten.
+  The BBS panel's "Apply company standard designs" lists the defaults that would change (`companyDesignChanges`) and
+  applies only on confirm, keeping the drawing's own spec ids; editing a spec drops the marker (`editedSpec`). Bars stay
+  `computeRebarGroups`' alone. `structuralFacts` sends per element `standardBarDesign`, true when ANY of its own
+  non-dowel bar groups resolves through PROJECT_DEFAULT or CLASS to an unedited company copy (a footing's dowels follow
+  the column's spec and never count), and `reinforcementSpec`, that group's spec id (else the first own group's, else
+  null); an instance or type spec clears it. The slot list (`BAR_DESIGN_SLOTS`) is the editor's copy of erp-saas
+  `@jrm/shared-types` `BAR_DESIGN_SLOTS` (the editor builds without the ERP monorepo): `verify-company-bar-designs.mjs`
+  checks each slot against `bbsDefaults` and writes the ERP fixture of presets AND slots
+  (`ERP_BAR_DESIGN_FIXTURE=<erp-saas>/packages/backend/src/modules/quantity/bar-design-presets.fixture.json`), which
+  `bar-designs.spec.ts` compares with the shared contract both ways; regenerate it whenever a preset or slot changes. Deploy the ERP before the editor (an older ERP sends no designs).
 
 - **Derived structural members (erp-saas D-280):** `topology/derivedMembers.js` is the one answer to which bands
   (plinth/lintel/roof, tie), inline footings, sunshades and lofts the drawing implies (`derivedMemberCandidates`) and

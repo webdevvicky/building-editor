@@ -20,7 +20,9 @@ state().setProjectSettings({
 state().addRectangleRoom(0, 0, 144, 120)
 const columnId = state().addColumn(0, 0, 'C1')
 const conn = { erpUrl: 'https://erp.test', buildingId: 'building-a', getToken: async () => 'editor-token' }
-const config = { settingsVersion: 'company-v1', settings: { coverColumnMm: 40, coverFootingMm: 50, coverBeamMm: 25, coverSlabMm: 20, stockBarLengthM: 9, lapLengthFactor: 60, steelWastagePct: 4, concreteWastagePct: 2 } }
+const config = { settingsVersion: 'company-v1', settings: { coverColumnMm: 40, coverFootingMm: 50, coverBeamMm: 25, coverSlabMm: 20, stockBarLengthM: 9, lapLengthFactor: 60, steelWastagePct: 4, concreteWastagePct: 2 },
+  // The company's standard bar designs (D-601); a drawing that already has specs never adopts them.
+  barDesigns: { COLUMN: 'COLUMN_C1_STD', FOOTING: null, BEAM_TIE: null, BEAM_PLINTH: null, BEAM_LINTEL: null, BEAM_ROOF: null, SLAB: null, SUNSHADE: null, LOFT: null, STAIRCASE: null, STRAP: null } }
 let latest = config
 let fail = false
 const originalFetch = globalThis.fetch
@@ -45,7 +47,7 @@ try {
   assert.deepEqual(snapshot.projectSettings.bbsSettings.settings, config.settings)
   assert.equal(snapshot.projectSettings.bbsSettings.settingsVersion, 'company-v1')
 
-  latest = { settingsVersion: 'company-v2', settings: { ...config.settings, coverColumnMm: 60, lapLengthFactor: 70, stockBarLengthM: 6 } }
+  latest = { settingsVersion: 'company-v2', settings: { ...config.settings, coverColumnMm: 60, lapLengthFactor: 70, stockBarLengthM: 6 }, barDesigns: config.barDesigns }
   state().loadProject(snapshot)
   await loadBbsSettings(useStore, conn)
   assert.deepEqual(computeRebarGroups(state()), first, 'reopening must not redesign bars')

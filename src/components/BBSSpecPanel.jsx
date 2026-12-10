@@ -11,6 +11,7 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { REINFORCEMENT_SPEC_PRESETS } from '../specs/reinforcementSpecs'
 import { BEAM_LEVEL_REGISTRY } from '../constants/structural'
+import { companyDesignChanges, editedSpec, withCompanyDesigns } from '../specs/companyBarDesigns.js'
 import { dialog } from './ui/Dialog'
 import { toast } from './ui/Toast'
 import { Modal } from './ui/Modal.jsx'
@@ -246,8 +247,22 @@ export default function BBSSpecPanel() {
     }
     updateSpecMap(next)
   }
+  // An edited spec is the engineer's, no longer the company's standard design (D-601).
   const updateSelected = (next) => {
-    updateSpecMap({ ...specMap, [next.id]: next })
+    updateSpecMap({ ...specMap, [next.id]: editedSpec(next) })
+  }
+  // The company's standard bar designs as this drawing last applied them (erp-saas D-601); null offline or when the
+  // drawing's saved settings carry none.
+  const companyDesigns = projectSettings?.bbsSettings?.barDesigns ?? null
+  const designChanges = companyDesignChanges(projectSettings, companyDesigns)
+  const applyCompanyDesigns = async () => {
+    const ok = await dialog.confirm(
+      `Change ${designChanges.length} project default${designChanges.length === 1 ? '' : 's'} to the company standard designs listed? Elements with their own spec keep it.`,
+      { title: 'Apply company standard designs', confirmLabel: 'Apply' },
+    )
+    if (!ok) return
+    setProjectSettings(withCompanyDesigns(useStore.getState().projectSettings, companyDesigns))
+    toast.success(`Applied ${designChanges.length} company standard design${designChanges.length === 1 ? '' : 's'}.`)
   }
   const removeSpec = (id) => {
     const specLabel = specMap[id]?.label || id
@@ -473,6 +488,38 @@ export default function BBSSpecPanel() {
       >
         Company lap settings apply in either mode. Explicit spec overrides take precedence.
       </div>
+
+      {companyDesigns && (
+        <>
+          <div style={sectionHead}>Company standard designs</div>
+          <div
+            style={{
+              fontSize: 'var(--text-xs)',
+              color: 'var(--color-text-muted)',
+              marginBottom: 'var(--space-2)',
+            }}
+          >
+            {designChanges.length === 0
+              ? 'The project defaults already use the company standard designs.'
+              : 'These project defaults differ from the company standard designs. The bar schedule replaces them later.'}
+          </div>
+          {designChanges.map(c => (
+            <div key={c.slot} style={{ ...fieldRow, fontSize: 'var(--text-xs)' }}>
+              <span style={{ ...lbl, minWidth: 120, fontSize: 'var(--text-xs)' }}>{c.label}</span>
+              <span>{c.from ? c.from.label : 'None'} → {c.to.label}</span>
+            </div>
+          ))}
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={designChanges.length === 0}
+            onClick={applyCompanyDesigns}
+          >
+            Apply company standard designs
+          </Button>
+          <div style={divider} />
+        </>
+      )}
 
       <div style={sectionHead}>Project defaults</div>
       <div

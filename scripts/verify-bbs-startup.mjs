@@ -17,7 +17,9 @@ import { computeRebarGroups } from '../src/bbs/index.js'
 setAssetStorage(makeMemoryAdapter())
 const state = useStore.getState
 const conn = { erpUrl: 'https://erp.test', buildingId: 'building-a', getToken: async () => 'editor-token' }
-const config = { settingsVersion: 'company-v1', settings: { coverColumnMm: 40, coverFootingMm: 50, coverBeamMm: 25, coverSlabMm: 20, stockBarLengthM: 9, lapLengthFactor: 60, steelWastagePct: 4, concreteWastagePct: 2 } }
+const config = { settingsVersion: 'company-v1', settings: { coverColumnMm: 40, coverFootingMm: 50, coverBeamMm: 25, coverSlabMm: 20, stockBarLengthM: 9, lapLengthFactor: 60, steelWastagePct: 4, concreteWastagePct: 2 },
+  // The company's standard bar designs (D-601); a drawing that already has specs never adopts them.
+  barDesigns: { COLUMN: 'COLUMN_C1_STD', FOOTING: null, BEAM_TIE: null, BEAM_PLINTH: null, BEAM_LINTEL: null, BEAM_ROOF: null, SLAB: null, SUNSHADE: null, LOFT: null, STAIRCASE: null, STRAP: null } }
 const originalFetch = globalThis.fetch
 globalThis.fetch = async (url) => {
   if (String(url).endsWith('/editor-config')) return { ok: true, json: async () => ({ data: config }) }
