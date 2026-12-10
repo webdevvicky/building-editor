@@ -11,7 +11,7 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { REINFORCEMENT_SPEC_PRESETS } from '../specs/reinforcementSpecs'
 import { BEAM_LEVEL_REGISTRY } from '../constants/structural'
-import { companyDesignChanges, editedSpec, withCompanyDesigns } from '../specs/companyBarDesigns.js'
+import { CHOSEN_NONE, companyDesignChanges, editedSpec, withCompanyDesigns } from '../specs/companyBarDesigns.js'
 import { dialog } from './ui/Dialog'
 import { toast } from './ui/Toast'
 import { Modal } from './ui/Modal.jsx'
@@ -308,8 +308,8 @@ export default function BBSSpecPanel() {
   }
   const setBeamClassDefault = (classId, specId) => {
     const beamDefaults = { ...(defaults.BEAM ?? {}) }
-    if (specId) beamDefaults[classId] = specId
-    else delete beamDefaults[classId]
+    // "None" is the person's choice and stays (D-604): never-set slots alone take the company design on open.
+    beamDefaults[classId] = specId || CHOSEN_NONE
     setProjectSettings({ bbsDefaults: { ...defaults, BEAM: beamDefaults } })
   }
 
@@ -551,7 +551,7 @@ export default function BBSSpecPanel() {
                   </span>
                   <select
                     style={{ ...selectStyle, fontSize: 'var(--text-sm)' }}
-                    value={beamDefaults[lvl.id] ?? ''}
+                    value={beamDefaults[lvl.id] || ''}
                     onKeyDown={e => e.stopPropagation()}
                     onChange={e => setBeamClassDefault(lvl.id, e.target.value || null)}
                   >

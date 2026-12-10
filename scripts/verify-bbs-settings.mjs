@@ -33,7 +33,7 @@ globalThis.fetch = async (url, opts) => {
   return { ok: true, json: async () => ({ data: latest }) }
 }
 try {
-  assert.equal(await loadBbsSettings(useStore, conn, { initial: true }), true)
+  assert.equal((await loadBbsSettings(useStore, conn, { initial: true })).ok, true)
   assert.equal(resolveColumnReinforcementSpec(state(), columnId).spec.coverMm, 40)
   assert.equal(getIs2502Params(state()).lapLengthFactor[getIs2502Params(state()).defaultLapKey], 60)
   const site = getIs2502Params({ ...state(), projectSettings: { ...state().projectSettings, bbsAllowanceMode: 'SITE_PRACTICE' } })
@@ -77,17 +77,17 @@ try {
 
   const saved = state().projectSettings.bbsSettings
   fail = true
-  assert.equal(await loadBbsSettings(useStore, conn), false)
+  assert.equal((await loadBbsSettings(useStore, conn)).ok, false)
   assert.equal(state().bbsSettingsStatus, 'error')
   assert.deepEqual(state().projectSettings.bbsSettings, saved)
   fail = false
-  assert.equal(await loadBbsSettings(useStore, conn), true, 'retry recovers')
+  assert.equal((await loadBbsSettings(useStore, conn)).ok, true, 'retry recovers')
   fail = true
   await loadBbsSettings(useStore, conn, { initial: true })
   assert.throws(() => effectiveBbsSettings(state()), /have not loaded/)
   fail = false
   latest = { settingsVersion: 'invalid', settings: {} }
-  assert.equal(await loadBbsSettings(useStore, conn, { initial: true }), false)
+  assert.equal((await loadBbsSettings(useStore, conn, { initial: true })).ok, false)
   assert.throws(() => computeRebarGroups(state()), /have not loaded/)
   useStore.setState({ bbsSettingsRequired: false })
   assert.equal(effectiveBbsSettings(state()).coverColumnMm, 25)

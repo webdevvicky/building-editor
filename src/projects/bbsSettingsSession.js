@@ -1,7 +1,10 @@
 import { validateEditorConfig } from '../specs/effectiveBbsSettings.js'
-import { hasStructuralChoices, withCompanyDesigns } from '../specs/companyBarDesigns.js'
+import { withMissingCompanyDesigns } from '../specs/companyBarDesigns.js'
 
-/** Fetch after canonical reopen; a network response never replaces saved design inputs. */
+/**
+ * Fetch after canonical reopen; a network response never replaces saved design inputs. Returns whether it loaded and
+ * whether it gave the drawing company designs (then the write pipeline projects every element once).
+ */
 export async function loadBbsSettings(store, conn, { initial = false } = {}) {
   store.setState({ bbsSettingsRequired: true, bbsSettingsStatus: 'loading', bbsSettingsError: null, bbsSettingsPending: null })
   if (initial) store.getState().setProjectSettings({ bbsSettings: null })
@@ -14,15 +17,13 @@ export async function loadBbsSettings(store, conn, { initial = false } = {}) {
     const latest = validateEditorConfig(envelope.data ?? envelope, { requireDesigns: true })
     const saved = store.getState().projectSettings.bbsSettings
     if (saved?.source === 'ERP') validateEditorConfig(saved)
-    if (initial) {
-      // A fresh drawing with no structural choice of its own starts from the company's standard bar designs (D-601);
-      // a drawing that already chose specs or defaults is never rewritten (only the BBS panel's explicit apply does).
-      const projectSettings = store.getState().projectSettings
-      store.getState().setProjectSettings({
-        bbsSettings: latest,
-        ...(hasStructuralChoices(projectSettings) ? {} : withCompanyDesigns(projectSettings, latest.barDesigns)),
-      })
-    }
+    if (initial) store.getState().setProjectSettings({ bbsSettings: latest })
+    // Company standard bar designs apply by themselves on every open (D-604): each slot whose default resolves to no
+    // spec takes the company's current design, before and whatever the settings review below decides. A default the
+    // drawing has is never replaced (only the BBS panel's explicit apply does). The elements whose bars changed are
+    // projected once the write pipeline starts (`designsFilled`, passed to `beginWritePipeline`).
+    const filled = withMissingCompanyDesigns(store.getState().projectSettings, latest.barDesigns)
+    if (filled) store.getState().setProjectSettings(filled)
     // A reopened drawing with no saved ERP snapshot adopts only by explicit review; until
     // then no bar calculation (so no sync start) may run.
     const adopting = !initial && saved?.source !== 'ERP'
@@ -30,10 +31,10 @@ export async function loadBbsSettings(store, conn, { initial = false } = {}) {
       bbsSettingsStatus: adopting ? 'review' : 'ready',
       bbsSettingsPending: !initial && (adopting || saved?.settingsVersion !== latest.settingsVersion) ? latest : null,
     })
-    return true
+    return { ok: true, designsFilled: filled !== null }
   } catch (error) {
     store.setState({ bbsSettingsStatus: 'error', bbsSettingsError: error instanceof Error ? error.message : 'Could not load company bar settings.' })
-    return false
+    return { ok: false, designsFilled: false }
   }
 }
 

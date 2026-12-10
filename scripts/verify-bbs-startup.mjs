@@ -41,7 +41,7 @@ try {
   state().loadProject(snapshot)
   resetDeferredWritePipeline()
   useStore.setState({ bbsSettingsRequired: true })
-  assert.equal(await loadBbsSettings(useStore, conn), true)
+  assert.equal((await loadBbsSettings(useStore, conn)).ok, true)
   assert.equal(state().bbsSettingsStatus, 'review', 'pending initial adoption is explicit')
   assert.equal(state().bbsSettingsPending.settingsVersion, 'company-v1')
 

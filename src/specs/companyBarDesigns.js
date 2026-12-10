@@ -6,9 +6,13 @@
 // `projectSettings.reinforcementSpecs` and named in `bbsDefaults`, exactly as the BBS panel's "add preset" and
 // "Set default" do. The engineer's bar schedule replaces them later.
 //
-// - A fresh ERP drawing with no structural choices adopts them automatically (`bbsSettingsSession.loadBbsSettings`).
-// - An existing drawing is never rewritten: the BBS panel lists the defaults that would change and applies only on an
-//   explicit confirm (D-278).
+// - They apply by themselves (D-604): every time a connected drawing opens (`bbsSettingsSession.loadBbsSettings`), each
+//   slot whose drawing default was never set (`null` or absent, as every new drawing starts) or names a spec the drawing
+//   no longer has takes the company design, so an element whose bars would otherwise come from nothing gets the
+//   standard. A default the drawing has, a slot the person set to none (`CHOSEN_NONE`), and every element with its own
+//   (instance, type, wall or segment) spec are never touched. The company settings review does not hold this back.
+// - Replacing a default the drawing already has stays explicit: the BBS panel lists the defaults that would change and
+//   applies only on confirm (D-278).
 // - A copy made from a company design carries `companyStandard: true`; any edit of the spec drops it. Provenance sent
 //   to the ERP (`structuralFacts`) is "standard design" only while an element's own bars resolve through a default
 //   (PROJECT_DEFAULT or CLASS) to such an unedited copy; an engineer's instance or type spec clears it.
@@ -37,6 +41,13 @@ export const BAR_DESIGN_SLOTS = Object.freeze([
   { key: 'STRAP', elementType: 'STRAP', path: ['STRAP'], label: 'Strap footings' },
 ])
 
+/**
+ * A project default the person set to "none" (use the estimate). It differs from `null`, which every new drawing holds
+ * for a slot nobody has set yet: only a never-set slot takes the company design by itself. The resolver reads it as no
+ * spec, like null.
+ */
+export const CHOSEN_NONE = false
+
 /** The resolution tiers that mean "nobody chose a spec for this element": the drawing's defaults. */
 const DEFAULT_SOURCES = new Set(['PROJECT_DEFAULT', 'CLASS'])
 
@@ -64,11 +75,6 @@ function defaultAt(bbsDefaults, path) {
   return path.length === 1 ? bbsDefaults?.[path[0]] ?? null : bbsDefaults?.[path[0]]?.[path[1]] ?? null
 }
 
-/** True when the drawing has made no structural choice yet: no spec of its own and no default set. */
-export function hasStructuralChoices(projectSettings) {
-  if (Object.keys(projectSettings?.reinforcementSpecs ?? {}).length > 0) return true
-  return BAR_DESIGN_SLOTS.some((slot) => defaultAt(projectSettings?.bbsDefaults, slot.path) !== null)
-}
 
 /**
  * The defaults applying the company designs would change: one row per slot whose company design is set and differs
@@ -93,23 +99,43 @@ export function companyDesignChanges(projectSettings, designs) {
   return rows
 }
 
+/** The patch naming the company design as the default of each given slot (see `withCompanyDesigns`). */
+function designsPatch(projectSettings, designs, slots) {
+  const reinforcementSpecs = { ...(projectSettings?.reinforcementSpecs ?? {}) }
+  const current = projectSettings?.bbsDefaults ?? {}
+  const bbsDefaults = { ...current, BEAM: { ...(current.BEAM ?? {}) } }
+  for (const slot of slots) {
+    const id = designs[slot.key]
+    if (!reinforcementSpecs[id]) reinforcementSpecs[id] = { ...REINFORCEMENT_SPEC_PRESETS[id], companyStandard: true }
+    if (slot.path.length === 1) bbsDefaults[slot.path[0]] = id
+    else bbsDefaults.BEAM[slot.path[1]] = id
+  }
+  return { reinforcementSpecs, bbsDefaults }
+}
+
 /**
  * The project-settings patch that applies the company designs: each named preset copied into the drawing's specs when
  * the drawing has no spec of that id yet (an existing one is kept, as "add preset" keeps it), marked as a company
  * copy, and named as the default of its slot. Only slots with a company design change.
  */
 export function withCompanyDesigns(projectSettings, designs) {
-  const reinforcementSpecs = { ...(projectSettings?.reinforcementSpecs ?? {}) }
-  const current = projectSettings?.bbsDefaults ?? {}
-  const bbsDefaults = { ...current, BEAM: { ...(current.BEAM ?? {}) } }
-  for (const slot of BAR_DESIGN_SLOTS) {
-    const id = designs?.[slot.key]
-    if (!id) continue
-    if (!reinforcementSpecs[id]) reinforcementSpecs[id] = { ...REINFORCEMENT_SPEC_PRESETS[id], companyStandard: true }
-    if (slot.path.length === 1) bbsDefaults[slot.path[0]] = id
-    else bbsDefaults.BEAM[slot.path[1]] = id
-  }
-  return { reinforcementSpecs, bbsDefaults }
+  return designsPatch(projectSettings, designs ?? {}, BAR_DESIGN_SLOTS.filter((slot) => designs?.[slot.key]))
+}
+
+/**
+ * The patch that gives the company design to every slot whose drawing default was never set or names a spec the
+ * drawing no longer has, or null when there is none: what a drawing takes by itself on open (D-604). A default that
+ * resolves, and a slot the person set to none (`CHOSEN_NONE`), are the drawing's own choice and are kept.
+ */
+export function withMissingCompanyDesigns(projectSettings, designs) {
+  const specs = projectSettings?.reinforcementSpecs ?? {}
+  const missing = BAR_DESIGN_SLOTS.filter((slot) => {
+    if (!designs?.[slot.key]) return false
+    const current = defaultAt(projectSettings?.bbsDefaults, slot.path)
+    if (current === CHOSEN_NONE) return false
+    return current === null || !specs[current]
+  })
+  return missing.length ? designsPatch(projectSettings, designs, missing) : null
 }
 
 /** A spec after a person edits it: no longer the company's copy. */

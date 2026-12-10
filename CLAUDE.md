@@ -90,11 +90,18 @@ Geometry (flat zustand store)  →  Topology (pure)  →  Quantities  →  boq/ 
 - **Company standard bar designs (erp-saas D-601):** the editor-config also carries `barDesigns` (one preset id per
   element type and beam class, or null) under the same `settingsVersion`; `validateEditorConfig` refuses a response
   without them and records `barDesigns: null` for a snapshot saved before them. `specs/companyBarDesigns.js` is the one
-  owner: on an `initial` load (`loadBbsSettings`) a drawing with no structural choice (`hasStructuralChoices`: no spec,
-  no default) copies the named presets into `reinforcementSpecs` marked `companyStandard: true` and names them in
-  `bbsDefaults` (`withCompanyDesigns`); a drawing with choices, every reopen and every local drawing are never rewritten.
-  The BBS panel's "Apply company standard designs" lists the defaults that would change (`companyDesignChanges`) and
-  applies only on confirm, keeping the drawing's own spec ids; editing a spec drops the marker (`editedSpec`). Bars stay
+  owner. **They apply by themselves (erp-saas D-604):** on EVERY connected load (`loadBbsSettings`, new or reopened,
+  before and regardless of the settings review or the "settings changed" banner) each slot whose `bbsDefaults` entry
+  was never set (`null` or absent: every new drawing holds `null`) or names a spec the drawing no longer has takes the
+  company's current design: the preset is copied into `reinforcementSpecs` marked `companyStandard: true` (an existing
+  spec of that id is kept) and named as the default (`withMissingCompanyDesigns`). A slot the person set to "none" holds
+  `CHOSEN_NONE` (`false`; the BBS panel writes it, the resolver reads it as no spec) and is never filled; nor is a
+  default the drawing has or an element with its own instance/type/wall/segment spec. `loadBbsSettings` returns
+  `{ ok, designsFilled }`; when designs were filled `beginWritePipeline(…, { designsFilled })` projects every element
+  once. Local drawings never load designs. Replacing a default the drawing already has stays
+  explicit: the BBS panel's "Apply company standard designs" lists the defaults that would change
+  (`companyDesignChanges`) and applies only on confirm (`withCompanyDesigns`), keeping the drawing's own spec ids;
+  editing a spec drops the marker (`editedSpec`). Bars stay
   `computeRebarGroups`' alone. `structuralFacts` sends per element `standardBarDesign`, true when ANY of its own
   non-dowel bar groups resolves through PROJECT_DEFAULT or CLASS to an unedited company copy (a footing's dowels follow
   the column's spec and never count), and `reinforcementSpec`, that group's spec id (else the first own group's, else

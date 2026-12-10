@@ -39,10 +39,12 @@ export async function startWritePipeline(store, conn, buildingId, { knownBaseVer
 
 /**
  * The write pipeline computes bar-dependent signatures, so a reopened drawing with no
- * saved ERP settings waits for the explicit review; Apply resumes it.
+ * saved ERP settings waits for the explicit review; Apply resumes it (and projects every
+ * element). Company designs given on open (D-604) changed bars of elements already drawn,
+ * so they are projected too.
  */
-export async function beginWritePipeline(store, conn, buildingId, knownBaseVersion) {
+export async function beginWritePipeline(store, conn, buildingId, knownBaseVersion, { designsFilled = false } = {}) {
   const start = (projectAll) => startWritePipeline(store, conn, buildingId, { knownBaseVersion, projectAll })
   if (store.getState().bbsSettingsStatus === 'review') deferWritePipeline(start)
-  else await start(false)
+  else await start(designsFilled)
 }

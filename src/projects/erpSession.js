@@ -207,9 +207,10 @@ export async function initErpSession() {
     }).catch(() => {})
   }
 
-  if (!await loadBbsSettings(useStore, conn, { initial: isNewBuilding || reopenSource === 'empty' })) return true
+  const bbs = await loadBbsSettings(useStore, conn, { initial: isNewBuilding || reopenSource === 'empty' })
+  if (!bbs.ok) return true
 
-  await beginWritePipeline(useStore, conn, ctx.buildingId, reopenVersion)
+  await beginWritePipeline(useStore, conn, ctx.buildingId, reopenVersion, { designsFilled: bbs.designsFilled })
 
   // Editor name reflects the ERP project + building (not a local IDB name).
   // Done AFTER loadProject so it isn't overwritten; projectSettings isn't a
